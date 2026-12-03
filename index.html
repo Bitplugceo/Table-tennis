@@ -4017,7 +4017,8 @@ const sportyTT = async (route, ttl, timeoutMs) => {
   if (j && j.ok === true && (j.leagues || j.fixtures || j.rows)) return j; /* read-only normalized route without data wrapper */
   /* Do not let a cached worker/application error block retries for the full fixture-cache window. */
   try { _cache.delete(url); } catch (_e) {}
-  throw new Error("SportyBet " + (j && (j.error || j.message) || "bad response"));
+  const msg = String(j && (j.error || j.message) || "bad response");
+  throw new Error(/^SportyBet\b/.test(msg) ? msg : "SportyBet " + msg);
 };
 /* Event lookup, including canonical sr:match references, always goes through the dedicated TT Worker. */
 /* SportyBet's displayed numeric match ID is not necessarily the canonical eventId used in a market selection.
@@ -4217,8 +4218,11 @@ async function ttFetchVerifiedPrematchEvent(f, fresh) {
   if (verifiedWithoutMarkets) return verifiedWithoutMarkets;
   if (!candidates.length && !legacyRefs.length)
     return { err: "No usable SportyBet event reference was attached to this fixture. Refresh the fixture list; no event ID will be guessed.", transient: false };
+  const blocked = errs.some((x) => /HTTP 403/.test(String(x)));
   return {
-    err: (sawTransient
+    err: (blocked
+      ? "SportyBet is blocking the Worker's event requests (HTTP 403 anti-bot). Update the Worker's SportyBet fetch to send a browser User-Agent. Fixtures and history still load; fixtures whose prices are already in the SportyBet list feed still auto-fill."
+      : sawTransient
       ? "SportyBet worker/network request failed for the available event references; retry."
       : "SportyBet could not return a verified event for this fixture. Refresh fixtures and retry.")
       + (errs.length ? " Details: " + errs.slice(0, 4).join("; ") : ""),
@@ -4350,14 +4354,39 @@ function ttWorkerMarketToRaw(market, marketId, eventId) {
     overBook: { eventId: evId, marketId: String(marketId), specifier, outcomeId: overId },
     underBook: { eventId: evId, marketId: String(marketId), specifier, outcomeId: underId } };
 }
+/* SportyBet's list feed embeds the raw markets array on some prematch events (typically close to start).
+   Convert it to the same verified-snapshot shape the Worker normalized route produces, so market lines
+   can auto-fill without a separate event request. Only a genuinely bookable Over/Under pair (exact
+   event/market/specifier/outcome IDs and real odds on both sides) is accepted. */
+function ttVerifiedEventFromRawListMarkets(f) {
+  const src = f && (f.marketSnapshot || f.marketsSnapshot || f.markets);
+  const raw = Array.isArray(src) ? src : null;
+  if (!raw || !raw.length) return null;
+  const eventId = String(f.bookEventId || f.eventId || "").trim();
+  if (!eventId) return null;
+  const start = ttTimestampMs(f.start != null ? f.start : f.eventDate);
+  if (Number.isFinite(start) && start <= Date.now()) return null;
+  const ft = pickMainLine(raw, 238, false, eventId), h1 = pickMainLine(raw, 247, true, eventId);
+  if (!ft && !h1) return null;
+  const markets = [];
+  [ft, h1].forEach((x) => { if (!x) return; markets.push({ id: x.overBook.marketId, status: "0", specifier: x.overBook.specifier,
+    outcomes: [
+      { id: x.overBook.outcomeId, desc: "Over", odds: x.over, isActive: true },
+      { id: x.underBook.outcomeId, desc: "Under", odds: x.under, isActive: true }
+    ] }); });
+  const ev = { eventId, homeTeamName: String(f.home || f.homeTeamName || ""), awayTeamName: String(f.away || f.awayTeamName || ""),
+    homeTeamId: String(f.homeId || f.homeTeamId || ""), awayTeamId: String(f.awayId || f.awayTeamId || ""),
+    bestofsets: f.bestOf || f.bo || null, markets };
+  return { ev, id: String(f.eventId || eventId), bookEventId: eventId, checkedAt: Date.now(), started: false, verifiedFromListSnapshot: true };
+}
 function ttVerifiedEventFromFixtureSnapshot(f) {
-  if (!f || f.eligible !== true) return null;
+  if (!f || f.eligible !== true) return ttVerifiedEventFromRawListMarkets(f);
   const eventId = String(f.bookEventId || f.eventId || f.id || "").trim();
   const snapshot = f.marketSnapshot || f.marketsSnapshot || f.markets || {};
   const market238 = snapshot["238"] || snapshot.ft || snapshot.totalMatchPoints || null;
   const market247 = snapshot["247"] || snapshot.h1 || snapshot.firstSetTotalPoints || null;
   const ft = ttWorkerMarketToRaw(market238, 238, eventId), h1 = ttWorkerMarketToRaw(market247, 247, eventId);
-  if (!ft && !h1) return null;
+  if (!ft && !h1) return ttVerifiedEventFromRawListMarkets(f);
   const markets = [];
   [ft, h1].forEach((x) => { if (!x) return; markets.push({ id: x.id, status: "0", specifier: x.overBook.specifier,
     outcomes: [
@@ -5190,8 +5219,19 @@ async function fetchLines(forceRefresh) {
   const fixtureSnapshot = !forceRefresh && f.verifiedEvent && f.verifiedEvent.ev && Date.now() - Number(f.verifiedEvent.checkedAt || f.marketCheckedAt || 0) >= 0 &&
     Date.now() - Number(f.verifiedEvent.checkedAt || f.marketCheckedAt || 0) <= TT_ODDS_MAX_AGE_MS ? f.verifiedEvent :
     (!forceRefresh ? ttVerifiedEventFromFixtureSnapshot(f) : null);
-  const result = fixtureSnapshot || await ttFetchVerifiedPrematchEvent(f, !!forceRefresh);
+  let result = fixtureSnapshot || await ttFetchVerifiedPrematchEvent(f, !!forceRefresh);
   if (AppState.fixture !== f) { engineDebug("market lookup discarded (match changed)"); return; }
+  if (!result.ev) {
+    /* Rescue: the event route can be unavailable (provider anti-bot block), but SportyBet's list feed
+       embeds prices on prematch events as start approaches. Re-pull the list fresh and retry. */
+    try {
+      const d = await sportyTT("list?tids=" + encodeURIComponent(lg.tids.join(",")), 1, 20000);
+      const rows = ttSportyListRows(d, lg).filter((x) => String(x.eventId) === String(f.eventId) ||
+        (normName(x.home) === normName(f.home) && normName(x.away) === normName(f.away) && Number(x.start) === Number(f.start)));
+      const rescued = rows.map((x) => ttVerifiedEventFromRawListMarkets(x)).find(Boolean);
+      if (rescued) result = rescued;
+    } catch (_e) {}
+  }
   if (!result.ev) {
     AppState.odds = null; AppState.marketSnapshot = null;
     ["ftMarket", "h1Market"].forEach((id) => setVal(id, ""));
