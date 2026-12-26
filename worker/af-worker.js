@@ -33,7 +33,7 @@ export default {
         if (!hasStore(env)) return json({ ok: false, error: "no_r2_binding" }, 503);
         if (p === "/af/thresholds") return json(await thresholdsGet(env));
         if (p === "/af/predictions") return json(await savedPredictions(env));
-        if (p === "/af/league-trust") return json(await leagueTrustGet(env));
+        if (p === "/af/league-trust") return json(Object.assign({}, await leagueTrustGet(env), { learnt: await thresholdsGet(env) /* both or none */ }));
         if (request.method !== "POST") return json({ ok: false, error: "post_required" }, 405);
         const r = await learnPost(request, env); return json(r.body, r.status);
       }

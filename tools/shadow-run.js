@@ -55,11 +55,11 @@ function serve() {
         const sel = document.getElementById("leagueSelect");
         if (![...sel.options].some((o) => o.value === key)) { const o = document.createElement("option"); o.value = key; o.textContent = AF_LEAGUES[key].name; sel.appendChild(o); }
         sel.value = key;
-        await loadFixtures(day);
+        await loadFixtures(day); const box = document.getElementById("fetchStatus"), said = box && box.className === "err" ? String(box.textContent || "").trim().slice(0, 160) : "";
         const now = Date.now();
         const list = (AppState.fixtures || []).map((f, i) => ({ i, eventId: f.eventId, home: f.home, away: f.away, start: f.start }))
           .filter((f) => f.start > now + minLeadMin * 60e3 && f.start < until);
-        return { league: AF_LEAGUES[key].name, n: (AppState.fixtures || []).length, list };
+        return { league: AF_LEAGUES[key].name, n: (AppState.fixtures || []).length, list, error: said && !(AppState.fixtures || []).length ? "the list of games: " + said : undefined };
       }, { key, day, until: untilOf(Date.now()), minLeadMin: MIN_LEAD_MIN }).catch((e) => ({ league: key, n: 0, list: [], error: String(e && e.message || e) }));
       if (!slate.n && !slate.error) continue;
       const todo = slate.list.slice(0, left); left -= todo.length;
@@ -112,5 +112,5 @@ function serve() {
   await browser.close(); srv.close();
   if (sportyDirect) { console.error("the page sent " + sportyDirect + " request(s) straight to SportyBet"); process.exitCode = 1; }
   /* LOCKED NOTE #344: fixed for good, do not review or change. See LOCKED-NOTES.md. */
-  if (endRun({ dry: DRY, games: summary.ran, errors: out.filter((x) => x.error || /^fixture /.test(x.skipped || "")).length, saves: [{ what: "learning rows", made: learn.error ? 1 : 0, kept: 0, why: learn.error }, { what: "new picks", made: summary.newPicks, kept: summary.newPicks - (sync.unsynced || 0), why: "the worker did not take them" }] })) process.exitCode = 1;
+  if (endRun({ dry: DRY, unread: leaguesSeen.length && leaguesSeen.every((x) => x.error && !x.fixtures) ? leaguesSeen[0].error : "", games: summary.ran, errors: out.filter((x) => x.error || /^fixture /.test(x.skipped || "")).length, saves: [{ what: "learning rows", made: learn.error ? 1 : 0, kept: 0, why: learn.error }, { what: "new picks", made: summary.newPicks, kept: summary.newPicks - (sync.unsynced || 0), why: "the worker did not take them" }] })) process.exitCode = 1;
 })().catch((e) => { console.error(e); process.exit(1); });

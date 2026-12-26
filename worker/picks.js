@@ -143,7 +143,7 @@ export async function settlePicks(env, now) {
         out.checked++;
         /* LOCKED NOTE #210: fixed for good, do not review or change. See LOCKED-NOTES.md. */
         const v = verdict(r.p, await finalOf(r.p.lk, r.p.espnId), now);
-        if (v) got.set(r.sig, v);
+        if (v) got.set(r.sig, Object.assign({ of: r.p }, v));
         else if (now - Number(r.p.eventDate) > VOID_AFTER_MS) got.set(r.sig, { status: "void", actual: null, why: "no ESPN final 7 days after the start" });
         else out.waiting++;
       }
@@ -152,7 +152,8 @@ export async function settlePicks(env, now) {
       let told = [], voids = 0;
       const kept = await update(env, key(user, d), { rows: {} }, (cur) => {
         let n = 0; told = []; voids = 0;
-        got.forEach((v, sig) => { const r = cur.rows && cur.rows[sig]; if (!r || r.status !== "pending" || r.p.off === true) return; r.status = v.status; r.actual = v.actual; if (v.score) r.score = v.score; else delete r.score; r.settled = now; if (v.why) r.why = v.why; n++; told.push(pushItemOf(r.p, v.status, v.actual)); if (v.status === "void") voids++; });
+        /* LOCKED NOTE #384: fixed for good, do not review or change. See LOCKED-NOTES.md. */
+        got.forEach((v, sig) => { const r = cur.rows && cur.rows[sig]; if (!r || r.status !== "pending" || r.p.off === true) return; if (v.of && !(v.of.marketKey === r.p.marketKey && v.of.side === r.p.side && Number(v.of.line) === Number(r.p.line))) return; /* the result of the old line never goes to a pick that was moved meanwhile */ r.status = v.status; r.actual = v.actual; if (v.score) r.score = v.score; else delete r.score; r.settled = now; if (v.why) r.why = v.why; n++; told.push(pushItemOf(r.p, v.status, v.actual)); if (v.status === "void") voids++; });
         return n ? cur : false;
       });
       if (kept) { out.notify.push(...told); out.void += voids; out.settled += told.length - voids; }

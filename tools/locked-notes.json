@@ -1100,7 +1100,7 @@
    "function why(x) {",
    "function toggle(el, box) {",
    "var s = String(t == null ? \"\" : t).trim(); if (!s || /^(void|nan)$/i.test(s)) return \"\";",
-   "var out = [], r = String(x.noPlay || \"\").split(/(?<=[.])\\s+(?=[A-Z])/)[0].trim().replace(/\\.$/, \"\").replace(/^NO PLAY\\s*—\\s*/, \"\"), h = x.h2h;",
+   "var out = [], said = String(x.noPlay || \"\").split(/(?<=[.])\\s+(?=[A-Z])/), no = said.slice(1).filter(function (t) { return /^No pick: /.test(t); })[0], r = (said[0].trim() + (no ? \" \" + no : \"\")).trim().replace(/\\.$/, \"\").replace(/^NO PLAY\\s*—\\s*/, \"\"), h = x.h2h;",
    "el.style.cursor = \"pointer\"; el.tabIndex = 0; el.setAttribute(\"role\", \"button\"); el.setAttribute(\"aria-expanded\", \"false\");"
   ],
   "test": "tests/phase5-locked-behaviour.test.mjs"
@@ -1476,7 +1476,7 @@
   "now": "A broken read is tried again and then is an error. Nothing is written over. Fixed in all five engines.",
   "file": "worker/store.js",
   "has": [
-   "const text = await o.text(); /* a read that breaks off is a failure, never an empty file */"
+   "text = await o.text(); break; } catch (e) { if (i) throw e; }"
   ]
  },
  {
@@ -4209,6 +4209,281 @@
   "file": "worker/picks.js",
   "has": [
    "goneKey = (user) =>"
+  ],
+  "test": "tests/list-fixes.test.mjs"
+ },
+ {
+  "n": 384,
+  "title": "Audit issue 1510: a pick that is moved while its result comes in",
+  "was": "If a pick moves at the very moment the server settles it, the result of the old line can be put on the new one.",
+  "now": "The result of the old line never goes to the new one. Basketball, ice hockey and football do not settle picks on the server this way.",
+  "file": "worker/picks.js",
+  "has": [
+   "Number(v.of.line) === Number(r.p.line)"
+  ],
+  "test": "tests/list-fixes.test.mjs"
+ },
+ {
+  "n": 385,
+  "title": "Audit issue 1530: the word TEST on the head-to-head box",
+  "was": "The heading still says \"H2H TEST\", though these boxes count in the prediction. The same in all five engines.",
+  "now": "It is called H2H: these games count in the prediction.",
+  "file": "index.html",
+  "has": [
+   "<h3>\n      H2H\n      <span class=\"autofill-indicator\" id=\"h2hAutoTag\""
+  ],
+  "test": "tests/list-fixes.test.mjs"
+ },
+ {
+  "n": 386,
+  "title": "Audit issue 1577: a price source that stops during the day",
+  "was": "If Cloudbet's key stops working during the day, there is no alarm until the next day.",
+  "now": "No good answer for three hours is said the same day. The same cause as issue 2115. Basketball and football say it already.",
+  "file": "tools/lines-job.mjs",
+  "has": [
+   "cb.readAt ? now - good > 3 * HOUR"
+  ],
+  "test": "tests/list-fixes.test.mjs"
+ },
+ {
+  "n": 387,
+  "title": "Audit issue 1579: a match that was called off and planned again",
+  "was": "A match that was called off and then planned again stays \"void\" in the line history until it is over.",
+  "now": "It is open again as soon as the board shows it for later. Football has the same fault, but there the file is a locked input: it waits for the word of the owner.",
+  "file": "tools/lines-core.mjs",
+  "has": [
+   "if (g.t > piece.at) { delete x.void; delete x.r; }"
+  ],
+  "test": "tests/list-fixes.test.mjs"
+ },
+ {
+  "n": 388,
+  "title": "Audit issue 1626: the lock in Auto Parlay",
+  "was": "In Auto Parlay the first pick of every match shows the lock 🔒, also when the engine gave that match no lock.",
+  "now": "A game without a lock shows none. Football has no lock pick.",
+  "file": "index.html",
+  "has": [
+   "a game without a lock shows none"
+  ],
+  "test": "tests/list-fixes.test.mjs"
+ },
+ {
+  "n": 389,
+  "title": "Audit issue 1629: looking at the list of leagues",
+  "was": "After \"Forget\", opening and closing the league list without a change fills the table again.",
+  "now": "Without a change it does not fill a table that was emptied. Football has no such button.",
+  "file": "index.html",
+  "has": [
+   "if (ctx.leaguesWere !== S.cfg.leagues.slice().sort().join(\"|\")) S.run.forgot = 0;"
+  ],
+  "test": "tests/list-fixes.test.mjs"
+ },
+ {
+  "n": 390,
+  "title": "Audit issue 1630: the health page when fetching fails",
+  "was": "The health page says all is well when fetching from the server fails.",
+  "now": "A failed fetch from the server is shown. The others had this right already.",
+  "file": "index.html",
+  "has": [
+   "window.__afPullFailed === true,"
+  ],
+  "test": "tests/list-fixes.test.mjs"
+ },
+ {
+  "n": 391,
+  "title": "Audit issue 1665: a background run that could not load any match",
+  "was": "The background run ends green when it could not load any match.",
+  "now": "It ends red and says why. Football has another run, which says it already.",
+  "file": "tools/run-end.js",
+  "has": [
+   "if (r.unread && !(Number(r.games) > 0))"
+  ],
+  "test": "tests/list-fixes.test.mjs"
+ },
+ {
+  "n": 392,
+  "title": "Audit issue 1705: a league that falls back to new",
+  "was": "When a league falls back to \"new\", the log does not say so.",
+  "now": "The log says so, with the reason. The others keep no such state.",
+  "file": "worker/league-trust.js",
+  "has": [
+   "state === \"new\" && was.state) log.unshift"
+  ],
+  "test": "tests/list-fixes.test.mjs"
+ },
+ {
+  "n": 393,
+  "title": "Audit issue 1716: a write to the store that breaks off",
+  "was": "A failed read is tried again, a failed write is not, so one hiccup can lose a whole update.",
+  "now": "It is tried again, like a read. Basketball has no such write.",
+  "file": "worker/store.js",
+  "has": [
+   "catch (e) { if (attempt < 4) continue; throw e; }"
+  ],
+  "test": "tests/list-fixes.test.mjs"
+ },
+ {
+  "n": 394,
+  "title": "Audit issue 1937: the question about the rest of the games",
+  "was": "True: the old button \"Book the remaining 3\" stays there after you switch to Split and can then book another number than it says.",
+  "now": "It goes when the way or the number is changed. Football does not book splits.",
+  "file": "index.html",
+  "has": [
+   "if (multiMode && Number(n) !== RND[multiKey()]) askGone();"
+  ],
+  "test": "tests/list-fixes.test.mjs"
+ },
+ {
+  "n": 395,
+  "title": "Audit issue 1938: the count after a booking",
+  "was": "True: when SportyBet refuses a game during the booking, the message still counts it. The codes themselves are right, the numbers in the text are not.",
+  "now": "A game that SportyBet refused is counted neither as booked nor as left over. Football does not book splits.",
+  "file": "index.html",
+  "has": [
+   "var left = pool.length - asked;"
+  ],
+  "test": "tests/list-fixes.test.mjs"
+ },
+ {
+  "n": 396,
+  "title": "Audit issue 1941: a PIN that is no PIN",
+  "was": "True and it matters: a PIN secret that is set but not 4 to 8 digits (a letter, a space inside, 3 digits) counts as \"no PIN\", so the engine stands open and says nothing.",
+  "now": "When the saved PIN is not 4 to 8 digits the engine stays shut and says so; a space around a good PIN does no harm.",
+  "file": "worker/engine-lock.js",
+  "has": [
+   "if (tok && pinOf(env) && await valid(env, tok, Date.now()))"
+  ],
+  "test": "tests/list-fixes.test.mjs"
+ },
+ {
+  "n": 397,
+  "title": "Audit issue 1944: the box of a NO PLAY",
+  "was": "True and you can see it: tap a NO PLAY in tennis and the box shows the win chance but leaves out the real reason (\"low confidence\", \"line not yet verified\").",
+  "now": "It gives the win chance and also the reason.",
+  "file": "shared/table-view.js",
+  "has": [
+   "no = said.slice(1).filter(function (t) { return /^No pick: /.test(t); })[0]"
+  ],
+  "test": "tests/list-fixes.test.mjs"
+ },
+ {
+  "n": 398,
+  "title": "Audit issue 1945: Clear while a league is loading",
+  "was": "True: tap Clear while a league is being loaded and its games come back into the cleared list.",
+  "now": "The games that were on their way stay out. Football has no such list.",
+  "file": "index.html",
+  "has": [
+   "if (turn !== ctx.clears) return 0;"
+  ],
+  "test": "tests/list-fixes.test.mjs"
+ },
+ {
+  "n": 399,
+  "title": "Audit issue 1963: a league that earned its way back",
+  "was": "A league that has just earned its way back is paused again at the next check, for its old losses.",
+  "now": "It is judged on what it did since then. Basketball, ice hockey and football count from the release already.",
+  "file": "worker/league-trust.js",
+  "has": [
+   "js = rel ? leagueStats(plays.filter((p) => p.t > rel)) : st"
+  ],
+  "test": "tests/list-fixes.test.mjs"
+ },
+ {
+  "n": 400,
+  "title": "Audit issue 1967: a read of the large storage that breaks off",
+  "was": "True: if the big storage breaks off in the middle of reading, right after the small note was lost, the values it did not reach are thrown away for good. It is rare, but what is lost does not come back.",
+  "now": "Nothing is thrown away on the strength of a part.",
+  "file": "shared/phone-room.js",
+  "has": [
+   "if (lost && !all.cut) {"
+  ],
+  "test": "tests/list-fixes.test.mjs"
+ },
+ {
+  "n": 401,
+  "title": "Audit issue 1984: a read of the store that breaks off",
+  "was": "Only one of the two ways to read the store tries again after a hiccup, so a run can fail for nothing.",
+  "now": "Every read is tried once more. Basketball and ice hockey have no common read: there the request fails and its caller asks again.",
+  "file": "worker/store.js",
+  "has": [
+   "break; } catch (e) { if (i) throw e; }"
+  ],
+  "test": "tests/list-fixes.test.mjs"
+ },
+ {
+  "n": 402,
+  "title": "Audit issue 2040: unlocked in another tab",
+  "was": "True and still live, but small: when you unlock the engine in one tab, another tab that stands on the PIN screen stays there until you load it again. Their text only says how to test it.",
+  "now": "A tab that stands on the PIN screen opens too.",
+  "file": "tools/engine-lock.client.js",
+  "has": [
+   "if (o && !o.classList.contains(\"hidden\")) hide(); });"
+  ],
+  "test": "tests/list-fixes.test.mjs"
+ },
+ {
+  "n": 403,
+  "title": "Audit issue 2089: the bounds a league is judged on",
+  "was": "The bounds are rounded before a league is judged: 13 of 30 should pause and does not.",
+  "now": "The real numbers are judged, the rounded ones are only shown. The others do not round before they judge.",
+  "file": "worker/league-trust.js",
+  "has": [
+   "J.score < 0 && J.hi < J.be"
+  ],
+  "test": "tests/list-fixes.test.mjs"
+ },
+ {
+  "n": 404,
+  "title": "Audit issue 2091: the fault of the line recorder after midnight",
+  "was": "After midnight the line recorder still shows yesterday's error as today's.",
+  "now": "A fault of yesterday is not shown as one of today.",
+  "file": "worker/lines.js",
+  "has": [
+   "oks: 0, err: undefined, errAt: undefined"
+  ],
+  "test": "tests/list-fixes.test.mjs"
+ },
+ {
+  "n": 405,
+  "title": "Audit issue 2100: a split into more codes than the list holds",
+  "was": "True: a split into more than 60 codes pushes its own first codes out of the list, and they stand nowhere else. It needs a very big slip.",
+  "now": "The codes of the newest split all stay. Football does not book splits.",
+  "file": "index.html",
+  "has": [
+   "return list.slice(-Math.max(BK_MAX, n));"
+  ],
+  "test": "tests/list-fixes.test.mjs"
+ },
+ {
+  "n": 406,
+  "title": "Audit issue 2113: a cancelled game in Results",
+  "was": "True and you can see it: a cancelled match says PUSH in Results and VOID in Tracked Picks.",
+  "now": "It says VOID, like Tracked Picks. The others had this right already.",
+  "file": "index.html",
+  "has": [
+   "status: TableView.isVoid(p) ? \"void\" :"
+  ],
+  "test": "tests/list-fixes.test.mjs"
+ },
+ {
+  "n": 407,
+  "title": "Audit issue 2134: the learnt minimum edges",
+  "was": "True: on a phone that has not read the learned minimum edges yet, or could not read them, the starting edge of 3 points is used. A league that learned a higher need can then give a pick it should not.",
+  "now": "They come together with the league records, and without those no pick is made. Basketball and ice hockey learn them on the phone itself, football has none.",
+  "file": "index.html",
+  "has": [
+   "afTakeThresholds(j.learnt); delete j.learnt;"
+  ],
+  "test": "tests/list-fixes.test.mjs"
+ },
+ {
+  "n": 408,
+  "title": "Audit issue 2141: requests that hang",
+  "was": "Partly done: the league records already stop waiting after 15 seconds (locked note 219). The saved predictions and the minimum edges still wait without an end on a bad connection.",
+  "now": "A request to the engine that has no limit of its own is given up after 90 seconds; the saved predictions and the learnt edges after 15.",
+  "file": "tools/engine-lock.client.js",
+  "has": [
+   "return nf.call(self, withTok(input, u, used), lim).then("
   ],
   "test": "tests/list-fixes.test.mjs"
  }

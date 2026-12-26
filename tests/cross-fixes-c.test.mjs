@@ -50,7 +50,7 @@ ok("119 saved rows try sr and bare id forms", /ids\.push\("sr:match:" \+ s\)/.te
 /* 120/121: booking/random loaders sanitise and cap */
 ctx = { console, BK_MAX: 60, root: { localStorage: { getItem: (k) => k === "BK" ? JSON.stringify({ codes: [{ code: "A", batch: "__proto__", legs: "abc", out: [1, "x"], moved: null }, null, { code: 5 }] }) : JSON.stringify({ used: { a: "yes", b: Date.now(), c: Date.now() - 9 * 864e5 }, codes: [null, { code: "R", legs: "xy" }] }) } }, BK_KEY: "BK", RND_KEY: "RND" };
 vm.createContext(ctx);
-vm.runInContext("var BK={codes:[]}, RND={used:{},codes:[],splitN:8,randN:8};" + cut("bkClean") + cut("bkLoad") + cut("rndLoad") + ";bkLoad();rndLoad();this.BK=BK;this.RND=RND;", ctx);
+vm.runInContext("var BK={codes:[]}, RND={used:{},codes:[],splitN:8,randN:8};" + cut("bkKeep") + cut("bkClean") + cut("bkLoad") + cut("rndLoad") + ";bkLoad();rndLoad();this.BK=BK;this.RND=RND;", ctx);
 ok("120 bkLoad sanitises legs/out/batch", ctx.BK.codes.length === 1 && ctx.BK.codes[0].legs.length === 0 && ctx.BK.codes[0].out.join() === "x" && ctx.BK.codes[0].batch === "__proto__", ctx.BK);
 ok("120 rndLoad drops non-timestamp/old used and bad codes", Object.keys(ctx.RND.used).join() === "b" && ctx.RND.codes.length === 1 && ctx.RND.codes[0].legs.length === 0, ctx.RND);
 ok("121 random history capped after push", /RND\.codes\.push\([\s\S]{0,200}RND\.codes\.length > BK_MAX/.test(html));
